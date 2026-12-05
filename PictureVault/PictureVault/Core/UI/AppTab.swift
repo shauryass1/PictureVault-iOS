@@ -21,11 +21,6 @@ enum AppTab: String, CaseIterable {
     }
 
     var title: String {
-        switch self {
-        case .home:
-            return "Photos"
-        default:
-            return rawValue
-        }
+        return rawValue
     }
 }
