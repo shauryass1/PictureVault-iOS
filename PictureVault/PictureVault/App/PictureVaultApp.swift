@@ -8,7 +8,7 @@ struct PictureVaultApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            MainTabView()
                 .environment(dependencies)
                 .modelContainer(dependencies.persistenceController.container)
         }
