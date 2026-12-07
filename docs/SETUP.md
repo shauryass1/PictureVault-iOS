@@ -5,12 +5,12 @@
 Every team member should have:
 
 - A Mac capable of running the installed Xcode version.
-- Xcode 27 or later with the iOS 27 SDK.
+- Xcode with iOS development support.
 - Git installed.
 - Access to the PictureVault GitHub repository.
-- An iOS 27 or later Simulator runtime.
+- An iOS Simulator runtime compatible with the project's deployment target.
 
-The project uses Swift, SwiftUI and SwiftData and currently targets iOS 27.0. Xcode must include the iOS 27 SDK to build the project, and the simulator must have an iOS 27 or later runtime to run it.
+The project uses Swift, SwiftUI and SwiftData. SwiftData requires iOS 17 or later.
 
 All contributors should use the same Xcode version wherever possible to reduce compatibility issues.
 
