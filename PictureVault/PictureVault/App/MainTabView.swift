@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MainTabView: View {
-    @State private var selectedTab: AppTab = .gallery
+    @State private var selectedTab: AppTab = .home
 
     var body: some View {
         ZStack {
@@ -16,17 +16,17 @@ struct MainTabView: View {
 
                 Group {
                     switch selectedTab {
-                    case .gallery:
-                        GalleryView()
+                    case .home:
+                        HomeView()
 
                     case .search:
                         SearchView()
 
-                    case .importImages:
-                        ImportView()
+                    case .photo:
+                        PhotoView()
 
-                    case .tags:
-                        TagsView()
+                    case .album:
+                        AlbumView()
 
                     case .settings:
                         SettingsView()

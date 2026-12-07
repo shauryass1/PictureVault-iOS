@@ -1,20 +1,20 @@
 enum AppTab: String, CaseIterable {
-    case gallery = "Gallery"
+    case home = "Home"
     case search = "Search"
-    case importImages = "Import"
-    case tags = "Tags"
+    case photo = "Photo"
+    case album = "Album"
     case settings = "Settings"
 
     var icon: String {
         switch self {
-        case .gallery:
-            return "square.grid.2x2"
+        case .home:
+            return "house"
         case .search:
             return "magnifyingglass"
-        case .importImages:
-            return "photo.badge.plus"
-        case .tags:
-            return "tag"
+        case .photo:
+            return "camera"
+        case .album:
+            return "photo.on.rectangle"
         case .settings:
             return "gearshape"
         }

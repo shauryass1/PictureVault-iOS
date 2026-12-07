@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct TagsView: View {
+struct AlbumView: View {
     var body: some View {
         Color.clear
     }

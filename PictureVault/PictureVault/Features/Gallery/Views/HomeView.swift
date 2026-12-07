@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct ImportView: View {
+struct HomeView: View {
     var body: some View {
         Color.clear
     }
