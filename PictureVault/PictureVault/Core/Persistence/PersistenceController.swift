@@ -1,4 +1,3 @@
-
 import Foundation
 import SwiftData
 
@@ -6,16 +5,22 @@ import SwiftData
 final class PersistenceController {
     let container: ModelContainer
 
-    init(inMemory: Bool = false) {
+    init(inMemory: Bool = false, storeURL: URL? = nil) {
         let schema = Schema([
             ArchivedImage.self,
-            Tag.self
+            Tag.self,
+            ImageTag.self
         ])
 
-        let configuration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: inMemory
-        )
+        let configuration: ModelConfiguration
+        if let storeURL {
+            configuration = ModelConfiguration(schema: schema, url: storeURL)
+        } else {
+            configuration = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: inMemory
+            )
+        }
 
         do {
             container = try ModelContainer(
