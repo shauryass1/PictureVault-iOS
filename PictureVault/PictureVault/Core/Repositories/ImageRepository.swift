@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @MainActor
-final class ImageRepository {
+final class ImageRepository: ImageRepositoryProtocol {
 
     // MARK: - Dependencies
 
@@ -108,10 +108,38 @@ final class ImageRepository {
 
         let imageID = UUID()
 
+        // Persist a cleanup intent before writing managed files.
+
+        let image = ArchivedImage(
+            id: imageID,
+            originalStorageKey: "",
+            originalFileName: request.originalFileName,
+            fileExtension: "",
+            contentType: metadata.contentType,
+            pixelWidth: metadata.pixelWidth,
+            pixelHeight: metadata.pixelHeight,
+            capturedAt: request.capturedAt ?? metadata.capturedAt,
+            sourceType: request.sourceType,
+            sourceIdentifier: sourceIdentifier,
+            contentSHA256: contentHash
+        )
+
+        image.latitude = metadata.latitude
+        image.longitude = metadata.longitude
+        image.vaultState = .pendingDeletion
+
+        modelContext.insert(image)
+
+        try saveChanges()
+
+        // Store the original and its thumbnail.
+
         let original: StoredImageFile
         let thumbnail: StoredImageFile
 
         do {
+            try Task.checkCancellation()
+
             original = try await storageService.storeOriginal(
                 from: stagedSource.fileURL,
                 imageID: imageID
@@ -142,45 +170,28 @@ final class ImageRepository {
             )
         }
 
-        let fileExtension = URL(
+        // Finalize metadata only after both files are stored.
+
+        image.originalStorageKey = original.storageKey
+        image.thumbnailStorageKey = thumbnail.storageKey
+        image.fileSizeBytes = original.byteCount
+
+        image.fileExtension = URL(
             fileURLWithPath: original.storageKey
         ).pathExtension
 
-        let image = ArchivedImage(
-            id: imageID,
-            originalStorageKey: original.storageKey,
-            thumbnailStorageKey: thumbnail.storageKey,
-            originalFileName: request.originalFileName,
-            fileExtension: fileExtension,
-            contentType: metadata.contentType,
-            fileSizeBytes: original.byteCount,
-            pixelWidth: metadata.pixelWidth,
-            pixelHeight: metadata.pixelHeight,
-            capturedAt: request.capturedAt ?? metadata.capturedAt,
-            sourceType: request.sourceType,
-            sourceIdentifier: sourceIdentifier,
-            contentSHA256: contentHash
-        )
-
-        image.latitude = metadata.latitude
-        image.longitude = metadata.longitude
-
-        modelContext.insert(image)
+        image.vaultState = .active
 
         do {
-            try modelContext.save()
+            try saveChanges()
         } catch {
             let persistenceError = error
-
-            modelContext.rollback()
 
             try await cleanupFailedImport(
                 imageID: imageID
             )
 
-            throw ImageRepositoryError.persistenceFailed(
-                underlying: persistenceError
-            )
+            throw persistenceError
         }
 
         return .imported(image)
@@ -239,15 +250,90 @@ final class ImageRepository {
 
         image.notes = notes
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
+        try saveChanges()
+    }
 
-            throw ImageRepositoryError.persistenceFailed(
-                underlying: error
-            )
+    // MARK: - Safe Deletion
+
+    func deleteImage(
+        id: UUID
+    ) async throws {
+
+        await importCoordinator.acquire()
+
+        defer {
+            importCoordinator.release()
         }
+
+        try Task.checkCancellation()
+
+        guard let image = try findImage(id: id) else {
+            throw ImageRepositoryError.imageNotFound
+        }
+
+        // Persist the deletion intent before deleting files.
+
+        if image.vaultState != .pendingDeletion {
+
+            image.vaultState = .pendingDeletion
+
+            try saveChanges()
+        }
+
+        // Complete deletion or leave a retryable record.
+
+        try await finishPendingDeletion(
+            imageID: id
+        )
+    }
+
+    // MARK: - Error Recovery
+
+    func pendingRecoveryIDs() async throws -> [UUID] {
+
+        try fetchPendingDeletionIDs()
+    }
+
+    @discardableResult
+    func recoverPendingDeletions()
+        async throws -> [UUID: ImageRepositoryError] {
+
+        await importCoordinator.acquire()
+
+        defer {
+            importCoordinator.release()
+        }
+
+        try Task.checkCancellation()
+
+        let pendingIDs = try fetchPendingDeletionIDs()
+
+        var failures: [UUID: ImageRepositoryError] = [:]
+
+        for imageID in pendingIDs {
+
+            try Task.checkCancellation()
+
+            do {
+                try await finishPendingDeletion(
+                    imageID: imageID
+                )
+
+            } catch is CancellationError {
+                throw CancellationError()
+
+            } catch let error as ImageRepositoryError {
+                failures[imageID] = error
+
+            } catch {
+                failures[imageID] =
+                    ImageRepositoryError.inconsistentState(
+                        recoveryID: imageID
+                    )
+            }
+        }
+
+        return failures
     }
 
     // MARK: - Private Helpers
@@ -266,6 +352,7 @@ final class ImageRepository {
 
         do {
             return try modelContext.fetch(descriptor).first
+
         } catch {
             throw ImageRepositoryError.persistenceFailed(
                 underlying: error
@@ -306,6 +393,7 @@ final class ImageRepository {
 
         do {
             images = try modelContext.fetch(descriptor)
+
         } catch {
             throw ImageRepositoryError.persistenceFailed(
                 underlying: error
@@ -319,6 +407,7 @@ final class ImageRepository {
                image.sourceType == sourceType &&
                image.sourceIdentifier == sourceIdentifier
            }) {
+
             return existingImage
         }
 
@@ -329,14 +418,87 @@ final class ImageRepository {
         }
     }
 
-    private func cleanupFailedImport(
+    private func saveChanges() throws {
+
+        do {
+            try modelContext.save()
+
+        } catch {
+            modelContext.rollback()
+
+            throw ImageRepositoryError.persistenceFailed(
+                underlying: error
+            )
+        }
+    }
+
+    private func fetchPendingDeletionIDs()
+        throws -> [UUID] {
+
+        let descriptor = FetchDescriptor<ArchivedImage>()
+
+        do {
+            let images = try modelContext.fetch(descriptor)
+
+            return images
+                .filter {
+                    $0.vaultState == .pendingDeletion
+                }
+                .map(\.id)
+
+        } catch {
+            throw ImageRepositoryError.persistenceFailed(
+                underlying: error
+            )
+        }
+    }
+
+    private func finishPendingDeletion(
         imageID: UUID
     ) async throws {
+
+        guard let image = try findImage(id: imageID) else {
+            return
+        }
+
+        guard image.vaultState == .pendingDeletion else {
+            throw ImageRepositoryError.inconsistentState(
+                recoveryID: imageID
+            )
+        }
+
+        // Remove managed files before deleting metadata.
 
         do {
             try await storageService.deleteFiles(
                 for: imageID
             )
+
+        } catch is CancellationError {
+            throw CancellationError()
+
+        } catch {
+            throw ImageRepositoryError.storageFailed(
+                underlying: error
+            )
+        }
+
+        // Finalize the deletion in SwiftData.
+
+        modelContext.delete(image)
+
+        try saveChanges()
+    }
+
+    private func cleanupFailedImport(
+        imageID: UUID
+    ) async throws {
+
+        do {
+            try await finishPendingDeletion(
+                imageID: imageID
+            )
+
         } catch {
             throw ImageRepositoryError.inconsistentState(
                 recoveryID: imageID
