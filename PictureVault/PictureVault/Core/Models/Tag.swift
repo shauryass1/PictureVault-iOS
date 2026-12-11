@@ -1,4 +1,3 @@
-
 import Foundation
 import SwiftData
 
@@ -7,25 +6,33 @@ final class Tag {
     @Attribute(.unique)
     var id: UUID
 
-    @Attribute(.unique)
     var name: String
+    var tagDescription: String?
+    var colorHex: String?
+    var createdAt: Date
+    var updatedAt: Date
 
-    var colorHex: String
-    var dateCreated: Date
+    @Relationship(deleteRule: .cascade, inverse: \ImageTag.tag)
+    var imageTags: [ImageTag] = []
 
-    var images: [ArchivedImage]
+    // Images this tag is currently assigned to
+    var images: [ArchivedImage] {
+        imageTags.filter { !$0.removedByUser }.compactMap { $0.image }
+    }
 
     init(
         id: UUID = UUID(),
         name: String,
-        colorHex: String = "#808080",
-        dateCreated: Date = .now,
-        images: [ArchivedImage] = []
+        tagDescription: String? = nil,
+        colorHex: String? = "#808080",
+        createdAt: Date = .now,
+        updatedAt: Date = .now
     ) {
         self.id = id
-        self.name = name
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.tagDescription = tagDescription
         self.colorHex = colorHex
-        self.dateCreated = dateCreated
-        self.images = images
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
     }
 }
