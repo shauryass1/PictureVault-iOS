@@ -1,0 +1,24 @@
+import Foundation
+
+@MainActor
+protocol ImageRepositoryProtocol {
+
+    func importImage(
+        _ request: ImageImportRequest
+    ) async throws -> ImageImportResult
+
+    func fetchAll() async throws -> [ArchivedImage]
+
+    func fetchImage(
+        id: UUID
+    ) async throws -> ArchivedImage?
+
+    func updateNotes(
+        imageID: UUID,
+        notes: String?
+    ) async throws
+
+    func deleteImage(
+        id: UUID
+    ) async throws
+}
