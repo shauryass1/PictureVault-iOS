@@ -10,7 +10,7 @@ enum ProcessingStatus: String, Codable {
 }
 
 enum VaultState: String, Codable {
-    case active, pendingDeletion
+    case active, pendingImport, pendingDeletion
 }
 
 @Model

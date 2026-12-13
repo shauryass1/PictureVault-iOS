@@ -39,7 +39,12 @@ struct ImageRepositoryAdvancedTests {
     }
 
     private func makeContext(storeURL: URL? = nil) throws -> ModelContext {
-        let schema = Schema([ArchivedImage.self, Tag.self, ImageTag.self])
+        let schema = Schema([
+            ArchivedImage.self,
+            Tag.self,
+            ImageTag.self,
+            DeletedImageTombstone.self
+        ])
         let configuration: ModelConfiguration
         if let storeURL {
             configuration = ModelConfiguration(schema: schema, url: storeURL, cloudKitDatabase: .none)
@@ -79,8 +84,12 @@ struct ImageRepositoryAdvancedTests {
         return url
     }
 
-    private func request(_ url: URL, source: ImageSourceType = .other) -> ImageImportRequest {
-        ImageImportRequest(sourceURL: url, sourceType: source, sourceIdentifier: nil,
+    private func request(
+        _ url: URL,
+        source: ImageSourceType = .other,
+        sourceIdentifier: String? = nil
+    ) -> ImageImportRequest {
+        ImageImportRequest(sourceURL: url, sourceType: source, sourceIdentifier: sourceIdentifier,
             originalFileName: url.lastPathComponent, capturedAt: nil)
     }
 
@@ -101,6 +110,42 @@ struct ImageRepositoryAdvancedTests {
         let root = directory.appendingPathComponent("Vault")
         return try ["Originals", "Thumbnails"].flatMap { name in
             try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(name), includingPropertiesForKeys: nil)
+        }
+    }
+
+    @Test func addingTombstoneModelPreservesExistingRecords() async throws {
+        try await withDirectory { directory in
+            let storeURL = directory.appendingPathComponent("Vault.store")
+            let imageID: UUID
+            do {
+                let legacySchema = Schema([ArchivedImage.self, Tag.self, ImageTag.self])
+                let configuration = ModelConfiguration(
+                    schema: legacySchema,
+                    url: storeURL,
+                    cloudKitDatabase: .none
+                )
+                let container = try ModelContainer(
+                    for: legacySchema,
+                    configurations: [configuration]
+                )
+                let context = ModelContext(container)
+                let image = ArchivedImage(
+                    originalStorageKey: "Originals/legacy.png",
+                    originalFileName: "legacy.png",
+                    fileExtension: "png"
+                )
+                context.insert(image)
+                try context.save()
+                imageID = image.id
+            }
+
+            let upgradedContext = try makeContext(storeURL: storeURL)
+            #expect(try records(upgradedContext).map(\.id) == [imageID])
+            #expect(
+                try upgradedContext.fetch(
+                    FetchDescriptor<DeletedImageTombstone>()
+                ).isEmpty
+            )
         }
     }
 
@@ -282,25 +327,19 @@ struct ImageRepositoryAdvancedTests {
         }
     }
 
-    @Test func importAndDeleteOverlapWithoutDuplicateRecords() async throws {
+    @Test func importAndDeleteOverlapHonorsDeletionTombstone() async throws {
         try await withEnvironment { repository, context, storage, _, directory in
             let url = try fixture(in: directory)
             let old = try await imported(repository, url)
             let oldID = old.id
             let input = request(url)
             // Launch import while delete is inside its storage await.
-            var importTask: Task<UUID, Error>?
+            var importTask: Task<Void, Error>?
             storage.beforeDelete = {
                 await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
                     importTask = Task { @MainActor in
                         started.resume()
-                        let result = try await repository.importImage(input)
-                        switch result {
-                        case .imported(let image): return image.id
-                        case .alreadyPresent(let image):
-                            Issue.record("Expected a new import after deletion.")
-                            return image.id
-                        }
+                        _ = try await repository.importImage(input)
                     }
                 }
             }
@@ -313,12 +352,15 @@ struct ImageRepositoryAdvancedTests {
                 throw error
             }
             let task = try #require(importTask)
-            let newID = try await task.value
-            #expect(newID != oldID)
-            let all = try records(context)
-            #expect(all.count == 1)
-            #expect(all.first?.id == newID)
-            #expect(try managedFiles(directory).count == 2)
+            do {
+                _ = try await task.value
+                Issue.record("Expected previouslyDeleted.")
+            } catch ImageRepositoryError.previouslyDeleted {
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+            #expect(try records(context).isEmpty)
+            #expect(try managedFiles(directory).isEmpty)
         }
     }
 
@@ -334,7 +376,13 @@ struct ImageRepositoryAdvancedTests {
                 let context = try makeContext(storeURL: storeURL)
                 let storage = try AdvancedTestStorage(rootDirectory: root)
                 let repository = ImageRepository(modelContext: context, storageService: storage)
-                let image = try await imported(repository, url)
+                let result = try await repository.importImage(
+                    request(url, source: .photos, sourceIdentifier: "photo-42")
+                )
+                guard case .imported(let image) = result else {
+                    Issue.record("Expected a new import.")
+                    return
+                }
                 imageID = image.id
                 storage.failAfterDeletingOriginal = true
                 do {
@@ -351,6 +399,18 @@ struct ImageRepositoryAdvancedTests {
             #expect(try await repository.pendingRecoveryIDs() == [imageID])
             #expect(try await repository.recoverPendingDeletions().isEmpty)
             #expect(try records(context).isEmpty)
+            let tombstones = try context.fetch(FetchDescriptor<DeletedImageTombstone>())
+            #expect(tombstones.count == 1)
+            #expect(tombstones.first?.sourceIdentifier == "photo-42")
+            do {
+                _ = try await repository.importImage(
+                    request(url, source: .photos, sourceIdentifier: "photo-42")
+                )
+                Issue.record("Expected previouslyDeleted.")
+            } catch ImageRepositoryError.previouslyDeleted {
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
             #expect(try managedFiles(directory).isEmpty)
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
@@ -367,8 +427,8 @@ struct ImageRepositoryAdvancedTests {
             let url = try fixture(in: directory)
             let image = try await imported(repository, url)
             let id = image.id
-            let tag = Tag(name: "Receipt")
-            let removedTag = Tag(name: "AI suggestion")
+            let tag = try Tag(name: "Receipt")
+            let removedTag = try Tag(name: "AI suggestion")
             context.insert(tag)
             context.insert(removedTag)
             image.assignTag(tag, origin: .user)

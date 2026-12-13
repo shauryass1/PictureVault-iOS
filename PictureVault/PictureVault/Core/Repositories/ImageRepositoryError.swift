@@ -4,6 +4,7 @@ enum ImageRepositoryError: Error, LocalizedError {
 
     case invalidImportSource
     case imageNotFound
+    case previouslyDeleted
     case persistenceFailed(underlying: Error)
     case storageFailed(underlying: Error)
     case inconsistentState(recoveryID: UUID)
@@ -15,6 +16,9 @@ enum ImageRepositoryError: Error, LocalizedError {
 
         case .imageNotFound:
             return "Archived image not found."
+
+        case .previouslyDeleted:
+            return "This source item was previously removed from the local vault."
 
         case .persistenceFailed(let error):
             return "Persistence failed: \(error.localizedDescription)"

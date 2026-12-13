@@ -153,6 +153,37 @@ final class ImageStorageServiceTests: XCTestCase {
         )
     }
 
+    func testThumbnailNormalizesExifOrientation() async throws {
+        let orientedSourceURL = temporaryDirectory
+            .appendingPathComponent("rotated.jpg")
+        try makeOrientedFixtureImage(at: orientedSourceURL)
+
+        let imageID = UUID()
+        let original = try await service.storeOriginal(
+            from: orientedSourceURL,
+            imageID: imageID
+        )
+        let thumbnail = try await service.createThumbnail(
+            for: original.storageKey,
+            imageID: imageID
+        )
+        let thumbnailURL = try service.url(for: thumbnail.storageKey)
+        let source = try XCTUnwrap(
+            CGImageSourceCreateWithURL(thumbnailURL as CFURL, nil)
+        )
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+            as? [CFString: Any]
+
+        XCTAssertEqual(
+            properties?[kCGImagePropertyPixelWidth] as? Int,
+            24
+        )
+        XCTAssertEqual(
+            properties?[kCGImagePropertyPixelHeight] as? Int,
+            32
+        )
+    }
+
 
 
 
@@ -308,6 +339,39 @@ final class ImageStorageServiceTests: XCTestCase {
             destination,
             image,
             nil
+        )
+
+        guard CGImageDestinationFinalize(destination) else {
+            throw ImageStorageError.unsupportedImage
+        }
+    }
+
+    private func makeOrientedFixtureImage(at url: URL) throws {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+
+        guard let context = CGContext(
+            data: nil,
+            width: 32,
+            height: 24,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ),
+        let image = context.makeImage(),
+        let destination = CGImageDestinationCreateWithURL(
+            url as CFURL,
+            UTType.jpeg.identifier as CFString,
+            1,
+            nil
+        ) else {
+            throw ImageStorageError.unsupportedImage
+        }
+
+        CGImageDestinationAddImage(
+            destination,
+            image,
+            [kCGImagePropertyOrientation: 6] as CFDictionary
         )
 
         guard CGImageDestinationFinalize(destination) else {

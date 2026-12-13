@@ -50,7 +50,7 @@ struct PictureVaultTests {
     // Tag link works in both directions
     @Test func tagLinkBothDirections() throws {
         let image = makeImage()
-        let tag = Tag(name: "Food")
+        let tag = try Tag(name: "Food")
         ctx.insert(image)
         ctx.insert(tag)
 
@@ -66,7 +66,7 @@ struct PictureVaultTests {
     // Deleting an image keeps the tag
     @Test func deletingImageKeepsTag() throws {
         let image = makeImage()
-        let tag = Tag(name: "Receipt")
+        let tag = try Tag(name: "Receipt")
         ctx.insert(image)
         ctx.insert(tag)
         image.assignTag(tag, origin: .user)
@@ -107,7 +107,7 @@ struct PictureVaultTests {
     // AI cannot re-add a tag the user removed
     @Test func aiCannotReAddTagRemovedByUser() throws {
         let image = makeImage()
-        let tag = Tag(name: "Food")
+        let tag = try Tag(name: "Food")
         ctx.insert(image)
         ctx.insert(tag)
 
@@ -121,7 +121,7 @@ struct PictureVaultTests {
     // The user can add a removed tag again
     @Test func userCanReAddRemovedTag() throws {
         let image = makeImage()
-        let tag = Tag(name: "Food")
+        let tag = try Tag(name: "Food")
         ctx.insert(image)
         ctx.insert(tag)
 
@@ -130,5 +130,14 @@ struct PictureVaultTests {
         image.assignTag(tag, origin: .user)
 
         #expect(image.tags.count == 1)
+    }
+
+    @Test func tagNamesAreTrimmedAndCannotBeEmpty() throws {
+        let tag = try Tag(name: "  Food  ")
+        #expect(tag.name == "Food")
+
+        #expect(throws: TagValidationError.emptyName) {
+            try Tag(name: " \n\t ")
+        }
     }
 }

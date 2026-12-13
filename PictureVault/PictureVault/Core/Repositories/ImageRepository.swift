@@ -73,6 +73,13 @@ final class ImageRepository: ImageRepositoryProtocol {
             }
             return .alreadyPresent(existingImage)
         }
+        if try matchesDeletionTombstone(
+            sourceType: request.sourceType,
+            sourceIdentifier: sourceIdentifier,
+            contentHash: contentHash
+        ) {
+            throw ImageRepositoryError.previouslyDeleted
+        }
 
         let imageID = UUID()
         // Persist a cleanup intent before writing managed files.
@@ -91,7 +98,7 @@ final class ImageRepository: ImageRepositoryProtocol {
         )
         image.latitude = metadata.latitude
         image.longitude = metadata.longitude
-        image.vaultState = .pendingDeletion
+        image.vaultState = .pendingImport
         modelContext.insert(image)
         try saveChanges()
 
@@ -223,7 +230,28 @@ final class ImageRepository: ImageRepositoryProtocol {
               !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
-        return identifier
+        return identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func matchesDeletionTombstone(
+        sourceType: ImageSourceType,
+        sourceIdentifier: String?,
+        contentHash: String
+    ) throws -> Bool {
+        do {
+            let tombstones = try modelContext.fetch(
+                FetchDescriptor<DeletedImageTombstone>()
+            )
+            if let sourceIdentifier {
+                return tombstones.contains {
+                    $0.sourceType == sourceType &&
+                    $0.sourceIdentifier == sourceIdentifier
+                }
+            }
+            return tombstones.contains { $0.contentSHA256 == contentHash }
+        } catch {
+            throw ImageRepositoryError.persistenceFailed(underlying: error)
+        }
     }
 
     private func findDuplicate(
@@ -263,7 +291,10 @@ final class ImageRepository: ImageRepositoryProtocol {
     private func fetchPendingDeletionIDs() throws -> [UUID] {
         do {
             return try modelContext.fetch(FetchDescriptor<ArchivedImage>())
-                .filter { $0.vaultState == .pendingDeletion }
+                .filter {
+                    $0.vaultState == .pendingImport ||
+                    $0.vaultState == .pendingDeletion
+                }
                 .map(\.id)
         } catch {
             throw ImageRepositoryError.persistenceFailed(underlying: error)
@@ -272,15 +303,26 @@ final class ImageRepository: ImageRepositoryProtocol {
 
     private func finishPendingDeletion(imageID: UUID) async throws {
         guard let image = try findImage(id: imageID) else { return }
-        guard image.vaultState == .pendingDeletion else {
+        guard image.vaultState == .pendingImport ||
+              image.vaultState == .pendingDeletion else {
             throw ImageRepositoryError.inconsistentState(recoveryID: imageID)
         }
+        let shouldCreateTombstone = image.vaultState == .pendingDeletion
         do {
             try await storageService.deleteFiles(for: imageID)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw ImageRepositoryError.storageFailed(underlying: error)
+        }
+        if shouldCreateTombstone {
+            modelContext.insert(
+                DeletedImageTombstone(
+                    sourceType: image.sourceType,
+                    sourceIdentifier: image.sourceIdentifier,
+                    contentSHA256: image.contentSHA256
+                )
+            )
         }
         modelContext.delete(image)
         try saveChanges()

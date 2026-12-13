@@ -1,6 +1,10 @@
 import Foundation
 import SwiftData
 
+enum TagValidationError: Error, Equatable {
+    case emptyName
+}
+
 @Model
 final class Tag {
     @Attribute(.unique)
@@ -27,9 +31,13 @@ final class Tag {
         colorHex: String? = "#808080",
         createdAt: Date = .now,
         updatedAt: Date = .now
-    ) {
+    ) throws {
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedName.isEmpty else {
+            throw TagValidationError.emptyName
+        }
         self.id = id
-        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.name = normalizedName
         self.tagDescription = tagDescription
         self.colorHex = colorHex
         self.createdAt = createdAt

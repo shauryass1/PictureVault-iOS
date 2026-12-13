@@ -9,7 +9,8 @@ final class PersistenceController {
         let schema = Schema([
             ArchivedImage.self,
             Tag.self,
-            ImageTag.self
+            ImageTag.self,
+            DeletedImageTombstone.self
         ])
 
         let configuration: ModelConfiguration

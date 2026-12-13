@@ -614,7 +614,10 @@ struct ImageRepositoryRecoveryTests {
             #expect(pending.id == imageID)
 
             #expect(
-                pending.vaultState == .pendingDeletion
+                pending.vaultState == .pendingImport
+            )
+            #expect(
+                try context.fetch(FetchDescriptor<DeletedImageTombstone>()).isEmpty
             )
 
             let visibleImages = try await repository.fetchAll()
