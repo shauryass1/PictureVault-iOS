@@ -21,4 +21,8 @@ protocol ImageRepositoryProtocol {
     func deleteImage(
         id: UUID
     ) async throws
+
+    func pendingRecoveryIDs() async throws -> [UUID]
+
+    func recoverPendingDeletions() async throws -> [UUID: ImageRepositoryError]
 }

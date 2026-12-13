@@ -10,6 +10,8 @@ the repository contract rather than accessing SwiftData or managed files.
   `ImageStorageService`, and one `ImageRepository` for the process.
 - The repository receives the persistence controller's `container.mainContext`
   and the same storage-service instance exposed to the app.
+- The app invokes repository recovery when its root view starts. Unresolved
+  per-image failures and recovery-query errors are shown to the user.
 - `ImageRepository` and its protocol are `@MainActor` isolated. SwiftData
   mutations and repository results are accessed on the main actor.
 - `LocalImageStorageService` is an actor conforming to the `Sendable`
