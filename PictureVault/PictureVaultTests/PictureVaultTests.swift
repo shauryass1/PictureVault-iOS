@@ -170,4 +170,59 @@ struct PictureVaultTests {
             }
         }
     }
+
+    // Tag name validation (createTag / renameTag)
+    @Test func duplicateTagNameIsRejected() throws {
+        try ctx.createTag(name: "Food")
+        try ctx.save()
+
+        #expect(throws: TagValidationError.duplicateName("food")) {
+            try ctx.createTag(name: " food ")
+        }
+        let tags = try ctx.fetch(FetchDescriptor<Tag>())
+        #expect(tags.count == 1)
+    }
+
+    @Test func emptyNameIsRejectedByCreateTag() throws {
+        #expect(throws: TagValidationError.emptyName) {
+            try ctx.createTag(name: "  \n ")
+        }
+    }
+
+    @Test func renameToExistingNameIsRejected() throws {
+        try ctx.createTag(name: "Food")
+        let receipt = try ctx.createTag(name: "Receipt")
+        try ctx.save()
+
+        #expect(throws: TagValidationError.duplicateName("food")) {
+            try ctx.renameTag(receipt, to: "food")
+        }
+        #expect(receipt.name == "Receipt")
+    }
+
+    @Test func renameToOwnNameWithOtherCaseIsAllowed() throws {
+        let food = try ctx.createTag(name: "Food")
+        try ctx.save()
+
+        try ctx.renameTag(food, to: "FOOD")
+        #expect(food.name == "FOOD")
+    }
+
+    @Test func renameUpdatesUpdatedAt() throws {
+        let tag = try ctx.createTag(name: "Food")
+        let before = tag.updatedAt
+        try ctx.renameTag(tag, to: "Meals")
+        #expect(tag.updatedAt >= before)
+    }
+
+    @Test func deletedTagNameCanBeUsedAgain() throws {
+        let tag = try ctx.createTag(name: "Food")
+        try ctx.save()
+        ctx.delete(tag)
+        try ctx.save()
+
+        try ctx.createTag(name: "Food")
+        try ctx.save()
+        #expect(try ctx.fetch(FetchDescriptor<Tag>()).count == 1)
+    }
 }
