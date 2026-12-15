@@ -139,14 +139,25 @@ final class ImageRepository: ImageRepositoryProtocol {
     // MARK: - Fetch Images
 
     func fetchAll() async throws -> [ArchivedImage] {
-        let descriptor = FetchDescriptor<ArchivedImage>(sortBy: [
-            SortDescriptor(\ArchivedImage.importedAt, order: .reverse)
-        ])
-        do {
-            return try modelContext.fetch(descriptor).filter { $0.vaultState == .active }
-        } catch {
-            throw ImageRepositoryError.persistenceFailed(underlying: error)
-        }
+        let descriptor = FetchDescriptor<ArchivedImage>()
+
+            do {
+                return try modelContext.fetch(descriptor)
+                    .filter { $0.vaultState == .active }
+                    .sorted { first, second in
+
+                        if first.importedAt != second.importedAt {
+                            return first.importedAt > second.importedAt
+                        }
+
+                        return first.id.uuidString < second.id.uuidString
+                    }
+
+            } catch {
+                throw ImageRepositoryError.persistenceFailed(
+                    underlying: error
+                )
+            }
     }
 
     func fetchImage(id: UUID) async throws -> ArchivedImage? {
@@ -155,6 +166,57 @@ final class ImageRepository: ImageRepositoryProtocol {
         }
         return image
     }
+    
+    // MARK: - Image Content
+
+    func thumbnailURL(
+        for imageID: UUID
+    ) async throws -> URL? {
+
+        guard let image = try findImage(id: imageID),
+              image.vaultState == .active else {
+            throw ImageRepositoryError.imageNotFound
+        }
+
+        guard let storageKey = image.thumbnailStorageKey else {
+            return nil
+        }
+
+        let url = try resolveStorageURL(for: storageKey)
+
+        let exists = await Task.detached {
+            FileManager.default.fileExists(atPath: url.path)
+        }.value
+
+        return exists ? url : nil
+    }
+
+    func originalURL(
+        for imageID: UUID
+    ) async throws -> URL {
+
+        guard let image = try findImage(id: imageID),
+              image.vaultState == .active else {
+            throw ImageRepositoryError.imageNotFound
+        }
+
+        let url = try resolveStorageURL(
+            for: image.originalStorageKey
+        )
+
+        let exists = await Task.detached {
+            FileManager.default.fileExists(atPath: url.path)
+        }.value
+
+        guard exists else {
+            throw ImageRepositoryError.storageFailed(
+                underlying: ImageStorageError.fileNotFound
+            )
+        }
+
+        return url
+    }
+
 
     // MARK: - Update Notes
 
@@ -212,6 +274,20 @@ final class ImageRepository: ImageRepositoryProtocol {
     }
 
     // MARK: - Private Helpers
+    private func resolveStorageURL(
+        for storageKey: String
+    ) throws -> URL {
+
+        do {
+            return try storageService.url(
+                for: storageKey
+            )
+        } catch {
+            throw ImageRepositoryError.storageFailed(
+                underlying: error
+            )
+        }
+    }
 
     private func findImage(id: UUID) throws -> ArchivedImage? {
         var descriptor = FetchDescriptor<ArchivedImage>(

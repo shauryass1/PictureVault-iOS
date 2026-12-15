@@ -490,4 +490,357 @@ struct ImageRepositoryAdvancedTests {
             } catch { Issue.record("Unexpected error: \(error)") }
         }
     }
+    
+    @Test
+    func originalURLResolvesImportedImage() async throws {
+
+        try await withEnvironment {
+            repository, _, _, _, directory in
+
+            let source = try fixture(in: directory)
+
+            let image = try await imported(
+                repository,
+                source
+            )
+
+            let url = try await repository.originalURL(
+                for: image.id
+            )
+
+            #expect(
+                FileManager.default.fileExists(
+                    atPath: url.path
+                )
+            )
+
+            #expect(url != source)
+
+            #expect(
+                url.deletingLastPathComponent()
+                    .lastPathComponent == "Originals"
+            )
+
+            let originalBytes = try Data(contentsOf: url)
+            let sourceBytes = try Data(contentsOf: source)
+
+            #expect(originalBytes == sourceBytes)
+        }
+    }
+    
+    @Test
+    func thumbnailURLResolvesImportedImage() async throws {
+
+        try await withEnvironment {
+            repository, _, _, _, directory in
+
+            let image = try await imported(
+                repository,
+                fixture(in: directory)
+            )
+
+            let resolvedURL = try await repository.thumbnailURL(
+                for: image.id
+            )
+
+            let url = try #require(resolvedURL)
+
+            #expect(
+                FileManager.default.fileExists(
+                    atPath: url.path
+                )
+            )
+
+            #expect(
+                url.deletingLastPathComponent()
+                    .lastPathComponent == "Thumbnails"
+            )
+        }
+    }
+    
+    @Test
+    func missingThumbnailReturnsNil() async throws {
+
+        try await withEnvironment {
+            repository, _, _, _, directory in
+
+            let image = try await imported(
+                repository,
+                fixture(in: directory)
+            )
+
+            let resolvedURL = try await repository.thumbnailURL(
+                for: image.id
+            )
+
+            let url = try #require(resolvedURL)
+
+            try FileManager.default.removeItem(at: url)
+
+            let result = try await repository.thumbnailURL(
+                for: image.id
+            )
+
+            #expect(result == nil)
+
+            let existingImage = try await repository.fetchImage(
+                id: image.id
+            )
+
+            #expect(existingImage != nil)
+        }
+    }
+    
+    @Test
+    func nilThumbnailKeyReturnsNil() async throws {
+
+        try await withEnvironment {
+            repository, context, _, _, directory in
+
+            let image = try await imported(
+                repository,
+                fixture(in: directory)
+            )
+
+            image.thumbnailStorageKey = nil
+
+            try context.save()
+
+            let result = try await repository.thumbnailURL(
+                for: image.id
+            )
+
+            #expect(result == nil)
+        }
+    }
+    @Test
+    func missingOriginalThrowsStorageError() async throws {
+
+        try await withEnvironment {
+            repository, _, _, _, directory in
+
+            let image = try await imported(
+                repository,
+                fixture(in: directory)
+            )
+
+            let url = try await repository.originalURL(
+                for: image.id
+            )
+
+            try FileManager.default.removeItem(at: url)
+
+            do {
+                _ = try await repository.originalURL(
+                    for: image.id
+                )
+
+                Issue.record("Expected storage failure.")
+
+            } catch ImageRepositoryError.storageFailed(
+                let underlying
+            ) {
+
+                guard let storageError =
+                    underlying as? ImageStorageError else {
+
+                    Issue.record("Unexpected underlying error.")
+                    return
+                }
+
+                guard case .fileNotFound = storageError else {
+                    Issue.record("Expected fileNotFound.")
+                    return
+                }
+
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+        }
+    }
+    @Test
+    func contentLookupForUnknownIDThrows() async throws {
+
+        try await withEnvironment {
+            repository, _, _, _, _ in
+
+            let unknownID = UUID()
+
+            do {
+                _ = try await repository.originalURL(
+                    for: unknownID
+                )
+
+                Issue.record("Expected imageNotFound.")
+
+            } catch ImageRepositoryError.imageNotFound {
+                // Expected result.
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+
+            do {
+                _ = try await repository.thumbnailURL(
+                    for: unknownID
+                )
+
+                Issue.record("Expected imageNotFound.")
+
+            } catch ImageRepositoryError.imageNotFound {
+                // Expected result.
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+        }
+    }
+    @Test(arguments: [
+        VaultState.pendingImport,
+        VaultState.pendingDeletion
+    ])
+    func inactiveImageContentIsUnavailable(
+        state: VaultState
+    ) async throws {
+
+        try await withEnvironment {
+            repository, context, _, _, directory in
+
+            let image = try await imported(
+                repository,
+                fixture(in: directory)
+            )
+
+            image.vaultState = state
+
+            try context.save()
+
+            let fetched = try await repository.fetchImage(
+                id: image.id
+            )
+
+            #expect(fetched == nil)
+
+            let images = try await repository.fetchAll()
+
+            #expect(!images.contains { $0.id == image.id })
+
+            do {
+                _ = try await repository.originalURL(
+                    for: image.id
+                )
+
+                Issue.record("Expected imageNotFound.")
+
+            } catch ImageRepositoryError.imageNotFound {
+                // Expected result.
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+
+            do {
+                _ = try await repository.thumbnailURL(
+                    for: image.id
+                )
+
+                Issue.record("Expected imageNotFound.")
+
+            } catch ImageRepositoryError.imageNotFound {
+                // Expected result.
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+        }
+    }
+    @Test
+    func invalidOriginalStorageKeyThrows() async throws {
+
+        try await withEnvironment {
+            repository, context, _, _, directory in
+
+            let image = try await imported(
+                repository,
+                fixture(in: directory)
+            )
+
+            image.originalStorageKey = "../invalid.jpg"
+
+            try context.save()
+
+            do {
+                _ = try await repository.originalURL(
+                    for: image.id
+                )
+
+                Issue.record("Expected invalid storage key.")
+
+            } catch ImageRepositoryError.storageFailed(
+                let underlying
+            ) {
+
+                guard let storageError =
+                    underlying as? ImageStorageError else {
+
+                    Issue.record("Unexpected storage error.")
+                    return
+                }
+
+                guard case .invalidStorageKey = storageError else {
+                    Issue.record("Expected invalidStorageKey.")
+                    return
+                }
+
+            } catch {
+                Issue.record("Unexpected error: \(error)")
+            }
+        }
+    }
+    @Test
+    func fetchAllUsesStableTieBreaker() async throws {
+
+        try await withEnvironment {
+            repository, context, _, _, _ in
+
+            let date = Date(
+                timeIntervalSince1970: 100
+            )
+
+            let firstID = try #require(
+                UUID(uuidString:
+                    "00000000-0000-0000-0000-000000000001"
+                )
+            )
+
+            let secondID = try #require(
+                UUID(uuidString:
+                    "00000000-0000-0000-0000-000000000002"
+                )
+            )
+
+            let first = ArchivedImage(
+                id: firstID,
+                originalStorageKey: "Originals/\(firstID).jpg",
+                originalFileName: "first.jpg",
+                fileExtension: "jpg",
+                importedAt: date
+            )
+
+            let second = ArchivedImage(
+                id: secondID,
+                originalStorageKey: "Originals/\(secondID).jpg",
+                originalFileName: "second.jpg",
+                fileExtension: "jpg",
+                importedAt: date
+            )
+
+            context.insert(second)
+            context.insert(first)
+
+            try context.save()
+
+            let images = try await repository.fetchAll()
+
+            #expect(
+                images.map(\.id) == [firstID, secondID]
+            )
+        }
+    }
 }

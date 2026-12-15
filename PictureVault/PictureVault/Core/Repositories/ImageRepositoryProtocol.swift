@@ -13,6 +13,14 @@ protocol ImageRepositoryProtocol {
         id: UUID
     ) async throws -> ArchivedImage?
 
+    func thumbnailURL(
+        for imageID: UUID
+    ) async throws -> URL?
+
+    func originalURL(
+        for imageID: UUID
+    ) async throws -> URL
+
     func updateNotes(
         imageID: UUID,
         notes: String?
@@ -24,5 +32,6 @@ protocol ImageRepositoryProtocol {
 
     func pendingRecoveryIDs() async throws -> [UUID]
 
-    func recoverPendingDeletions() async throws -> [UUID: ImageRepositoryError]
+    func recoverPendingDeletions() async throws
+        -> [UUID: ImageRepositoryError]
 }
