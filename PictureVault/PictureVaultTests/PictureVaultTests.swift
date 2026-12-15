@@ -8,17 +8,20 @@ typealias Tag = PictureVault.Tag
 @MainActor
 struct PictureVaultTests {
 
-    private let controller = PersistenceController(inMemory: true)
+    private let controller: PersistenceController
     private var ctx: ModelContext { controller.container.mainContext }
 
+    init() throws {
+        controller = try PersistenceController(inMemory: true)
+    }
 
     private func makeImage(id: UUID = UUID(), name: String = "a.jpg") -> ArchivedImage {
-           ArchivedImage(
-               id: id,
-               originalStorageKey: "Originals/\(name)",
-               originalFileName: name,
-               fileExtension: "jpg"
-           )
+        ArchivedImage(
+            id: id,
+            originalStorageKey: "Originals/\(name)",
+            originalFileName: name,
+            fileExtension: "jpg"
+        )
     }
 
     // Create and fetch
@@ -75,11 +78,27 @@ struct PictureVaultTests {
         ctx.delete(image)
         try ctx.save()
 
-
         let tags = try ctx.fetch(FetchDescriptor<Tag>())
         let images = try ctx.fetch(FetchDescriptor<ArchivedImage>())
         #expect(tags.count == 1)
         #expect(images.isEmpty)
+    }
+
+    // Deleting a tag keeps the image
+    @Test func deletingTagKeepsImage() throws {
+        let image = makeImage()
+        let tag = try Tag(name: "Receipt")
+        ctx.insert(image)
+        ctx.insert(tag)
+        image.assignTag(tag, origin: .user)
+        try ctx.save()
+
+        ctx.delete(tag)
+        try ctx.save()
+
+        let images = try ctx.fetch(FetchDescriptor<ArchivedImage>())
+        #expect(images.count == 1)
+        #expect(images.first?.tags.isEmpty == true)
     }
 
     // Data survives reopening the store
@@ -91,12 +110,12 @@ struct PictureVaultTests {
 
         let id = UUID()
         do {
-            let first = PersistenceController(storeURL: url)
+            let first = try PersistenceController(storeURL: url)
             first.container.mainContext.insert(makeImage(id: id))
             try first.container.mainContext.save()
         }
 
-        let second = PersistenceController(storeURL: url)
+        let second = try PersistenceController(storeURL: url)
         let all = try second.container.mainContext.fetch(
             FetchDescriptor<ArchivedImage>()
         )
@@ -138,6 +157,17 @@ struct PictureVaultTests {
 
         #expect(throws: TagValidationError.emptyName) {
             try Tag(name: " \n\t ")
+        }
+    }
+
+    // A failing container is reported as a typed error, not a crash
+    @Test func containerFailureIsThrownAsPersistenceError() {
+        struct SimulatedFailure: Error {}
+
+        #expect(throws: PersistenceError.self) {
+            _ = try PersistenceController(inMemory: true) { _, _ in
+                throw SimulatedFailure()
+            }
         }
     }
 }

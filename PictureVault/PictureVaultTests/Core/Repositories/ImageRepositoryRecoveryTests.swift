@@ -128,7 +128,7 @@ struct ImageRepositoryRecoveryTests {
                 isDirectory: true
             )
 
-        let controller = PersistenceController(
+        let controller = try PersistenceController(
             inMemory: true
         )
 

@@ -33,7 +33,7 @@ struct ImageRepositoryTests {
             try? FileManager.default.removeItem(at: directory)
         }
 
-        let controller = PersistenceController(
+        let controller = try PersistenceController(
             inMemory: true
         )
 

@@ -1,15 +1,19 @@
-
 import Foundation
 import Observation
 import SwiftData
+import os
 
 @Observable
 @MainActor
 final class AppDependencies {
-    static let shared: AppDependencies = {
-        let persistence = PersistenceController()
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "PictureVault",
+        category: "AppDependencies"
+    )
 
+    static func make() throws -> AppDependencies {
         do {
+            let persistence = try PersistenceController()
             let storage = try LocalImageStorageService()
             let repository = ImageRepository(
                 modelContext: persistence.container.mainContext,
@@ -21,10 +25,13 @@ final class AppDependencies {
                 imageRepository: repository
             )
         } catch {
-            fatalError("Failed to initialize app dependencies: \(error)")
+            Self.logger.fault(
+                "Could not create app dependencies: \(error.localizedDescription, privacy: .public)"
+            )
+            throw error
         }
-    }()
-
+    }
+    
     let persistenceController: PersistenceController
     let imageStorageService: any ImageStorageService
     let imageRepository: any ImageRepositoryProtocol
