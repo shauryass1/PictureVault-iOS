@@ -89,6 +89,17 @@ storage failures wrapped as `ImageRepositoryError.storageFailed`.
 - `fetchAll()` and `fetchImage(id:)` — return active archived images only.
 - `updateNotes(imageID:notes:)` — update user-authored notes on an active image.
 - `deleteImage(id:)` — safely remove the managed files and metadata.
+- `thumbnailURL(for:)` — return the managed thumbnail URL for an
+  active archived image, or `nil` if the thumbnail is unavailable.
+- `originalURL(for:)` — return the managed original image URL
+  for an active archived image.
+  
+For image content access, unknown or inactive image IDs report
+`ImageRepositoryError.imageNotFound`. Invalid storage keys and missing
+original files report `ImageRepositoryError.storageFailed`.
+
+Feature code must not resolve managed storage keys directly.
+Gallery and Image Detail access image content through the repository.
 
 `ImageRepository` additionally exposes `pendingRecoveryIDs()` and
 `recoverPendingDeletions()` for app-startup recovery. Failed recovery is reported
