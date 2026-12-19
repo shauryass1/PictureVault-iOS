@@ -1,10 +1,3 @@
-//
-//  ContentView.swift
-//  PictureVault
-//
-//  Created by Shaurya Sharma on 03/12/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {

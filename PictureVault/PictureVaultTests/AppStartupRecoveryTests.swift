@@ -70,7 +70,7 @@ struct AppStartupRecoveryTests {
             rootDirectory: directory.appendingPathComponent("Vault")
         )
         return AppDependencies(
-            persistenceController: PersistenceController(inMemory: true),
+            persistenceController: try PersistenceController(inMemory: true),
             imageStorageService: storage,
             imageRepository: repository
         )
