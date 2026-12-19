@@ -26,7 +26,7 @@ struct ImageDetailView: View {
             if viewModel.isLoading {
                 ProgressView("Loading image…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMessage = viewModel.errorMessage, viewModel.image == nil {
+            } else if let errorMessage = viewModel.loadErrorMessage, viewModel.image == nil {
                 ContentUnavailableView {
                     Label("Image unavailable", systemImage: "exclamationmark.triangle")
                 } description: {
@@ -64,15 +64,15 @@ struct ImageDetailView: View {
         .alert(
             "Could not delete image",
             isPresented: Binding(
-                get: { viewModel.errorMessage != nil && viewModel.image != nil },
-                set: { if !$0 { viewModel.clearError() } }
+                get: { viewModel.deleteErrorMessage != nil },
+                set: { if !$0 { viewModel.clearDeleteError() } }
             )
         ) {
             Button("OK", role: .cancel) {
-                viewModel.clearError()
+                viewModel.clearDeleteError()
             }
         } message: {
-            Text(viewModel.errorMessage ?? "")
+            Text(viewModel.deleteErrorMessage ?? "")
         }
     }
 
@@ -80,16 +80,30 @@ struct ImageDetailView: View {
     private func detailContent(_ image: ArchivedImage) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let errorMessage = viewModel.loadErrorMessage {
+                    ContentUnavailableView {
+                        Label("Preview unavailable", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Retry preview") {
+                            Task { await viewModel.load() }
+                        }
+                    }
+                }
+
                 if let contentURL = viewModel.contentURL {
                     VaultFileImageView(url: contentURL)
                         .frame(maxWidth: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 } else {
-                    ContentUnavailableView(
-                        "Preview unavailable",
-                        systemImage: "photo"
-                    )
-                    .frame(height: 240)
+                    if viewModel.loadErrorMessage == nil {
+                        ContentUnavailableView(
+                            "Preview unavailable",
+                            systemImage: "photo"
+                        )
+                        .frame(height: 240)
+                    }
                 }
 
                 metadataRow("Filename", value: image.originalFileName)

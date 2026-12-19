@@ -37,7 +37,7 @@ struct ImportedPhotoFile: Transferable {
     }
 }
 
-struct PhotoImportSource: Identifiable {
+nonisolated struct PhotoImportSource: Identifiable {
     let id: UUID
     let url: URL
     let originalFilename: String
@@ -58,8 +58,12 @@ struct PhotoImportSource: Identifiable {
         url.pathExtension
     }
 
-    func cleanup() {
-        try? FileManager.default.removeItem(at: url)
+    func cleanup() async throws {
+        let url = url
+        try await Task.detached(priority: .utility) {
+            guard FileManager.default.fileExists(atPath: url.path) else { return }
+            try FileManager.default.removeItem(at: url)
+        }.value
     }
 }
 
@@ -90,9 +94,10 @@ struct PhotosImportProvider {
             throw PhotosImportError.unsupportedFile
         }
 
-        guard FileManager.default.fileExists(
-            atPath: importedFile.url.path
-        ) else {
+        let fileExists = await Task.detached {
+            FileManager.default.fileExists(atPath: importedFile.url.path)
+        }.value
+        guard fileExists else {
             throw PhotosImportError.fileNotFound
         }
 

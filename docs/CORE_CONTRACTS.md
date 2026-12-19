@@ -6,8 +6,9 @@ the repository contract rather than accessing SwiftData or managed files.
 
 ## App composition and isolation
 
-- `AppDependencies.shared` owns one `PersistenceController`, one
-  `ImageStorageService`, and one `ImageRepository` for the process.
+- `PictureVaultApp` constructs dependencies through `Startup.make()` and
+  `AppDependencies.make()`, which owns one `PersistenceController`, one
+  `ImageStorageService`, and one `ImageRepository` for the app instance.
 - The repository receives the persistence controller's `container.mainContext`
   and the same storage-service instance exposed to the app.
 - The app invokes repository recovery when its root view starts. Unresolved
@@ -91,11 +92,7 @@ storage failures wrapped as `ImageRepositoryError.storageFailed`.
   through the storage service; missing thumbnails return `nil`.
 - `updateNotes(imageID:notes:)` — update user-authored notes on an active image.
 - `deleteImage(id:)` — safely remove the managed files and metadata.
-- `thumbnailURL(for:)` — return the managed thumbnail URL for an
-  active archived image, or `nil` if the thumbnail is unavailable.
-- `originalURL(for:)` — return the managed original image URL
-  for an active archived image.
-  
+
 For image content access, unknown or inactive image IDs report
 `ImageRepositoryError.imageNotFound`. Invalid storage keys and missing
 original files report `ImageRepositoryError.storageFailed`.

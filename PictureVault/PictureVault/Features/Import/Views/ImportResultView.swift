@@ -63,6 +63,14 @@ struct ImportResultView: View {
                             }
                             .buttonStyle(.bordered)
                         }
+
+                        if let cleanupWarning = result.cleanupWarning {
+                            Label(
+                                cleanupWarning,
+                                systemImage: "exclamationmark.triangle"
+                            )
+                            .foregroundStyle(.orange)
+                        }
                     }
 
                     Spacer()

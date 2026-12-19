@@ -11,7 +11,8 @@ final class ImageDetailViewModel {
     private(set) var contentURL: URL?
     private(set) var isLoading = false
     private(set) var isDeleting = false
-    private(set) var errorMessage: String?
+    private(set) var loadErrorMessage: String?
+    private(set) var deleteErrorMessage: String?
 
     init(imageID: UUID, repository: any ImageRepositoryProtocol) {
         self.imageID = imageID
@@ -20,12 +21,14 @@ final class ImageDetailViewModel {
 
     func load() async {
         isLoading = true
-        errorMessage = nil
+        loadErrorMessage = nil
+        image = nil
+        contentURL = nil
         defer { isLoading = false }
 
         do {
             guard let fetchedImage = try await repository.fetchImage(id: imageID) else {
-                errorMessage = "This item is no longer in your vault."
+                loadErrorMessage = "This item is no longer in your vault."
                 return
             }
             image = fetchedImage
@@ -35,25 +38,26 @@ final class ImageDetailViewModel {
                 contentURL = try await repository.originalURL(for: imageID)
             }
         } catch {
-            errorMessage = "Could not open this image. \(error.localizedDescription)"
+            loadErrorMessage = "Could not open this image. \(error.localizedDescription)"
         }
     }
 
     func delete() async -> Bool {
         guard !isDeleting else { return false }
         isDeleting = true
+        deleteErrorMessage = nil
         defer { isDeleting = false }
 
         do {
             try await repository.deleteImage(id: imageID)
             return true
         } catch {
-            errorMessage = "Could not remove this vault copy. \(error.localizedDescription)"
+            deleteErrorMessage = "Could not remove this vault copy. \(error.localizedDescription)"
             return false
         }
     }
 
-    func clearError() {
-        errorMessage = nil
+    func clearDeleteError() {
+        deleteErrorMessage = nil
     }
 }

@@ -5,6 +5,8 @@
 - [ ] Clean-clone Debug build and full unit/UI test suite pass.
 - [ ] Gallery launch shows an empty state and an Import Photos action.
 - [ ] Select one supported photo; verify it appears in the Gallery.
+- [ ] With limited Photos access, verify the picker can import accessible
+  selections without requiring full-library permission.
 - [ ] Import multiple photos; verify per-item results, progress, duplicate
   reporting, and retry for failed items.
 - [ ] Import the same photo again; verify it is reported as already present.

@@ -98,8 +98,12 @@ final class CameraLocationManager: NSObject, ObservableObject {
 
 
     func cancelPendingLocationRequest() {
-
         manager.stopUpdatingLocation()
+
+        if let continuation = authorizationContinuation {
+            authorizationContinuation = nil
+            continuation.resume(returning: false)
+        }
 
         if let continuation = locationContinuation {
             locationContinuation = nil

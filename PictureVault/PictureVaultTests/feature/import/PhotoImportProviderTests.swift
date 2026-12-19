@@ -34,7 +34,7 @@ final class PhotosImportProviderTests: XCTestCase {
         XCTAssertEqual(source.fileExtension, "jpg")
     }
 
-    func testPhotoImportSourceCleanup() throws {
+    func testPhotoImportSourceCleanup() async throws {
 
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -47,7 +47,7 @@ final class PhotosImportProviderTests: XCTestCase {
             sourceIdentifier: nil
         )
 
-        source.cleanup()
+        try await source.cleanup()
 
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: url.path)

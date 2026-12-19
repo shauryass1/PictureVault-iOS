@@ -13,6 +13,7 @@ private final class VaultViewModelRepository: ImageRepositoryProtocol {
     var images: [ArchivedImage] = []
     var shouldFailFetch = false
     var shouldFailDelete = false
+    var shouldFailThumbnail = false
     var contentURL: URL?
     private(set) var deletedIDs: [UUID] = []
 
@@ -30,7 +31,8 @@ private final class VaultViewModelRepository: ImageRepositoryProtocol {
     }
 
     func thumbnailURL(for imageID: UUID) async throws -> URL? {
-        contentURL
+        if shouldFailThumbnail { throw VaultViewModelTestError.fetchFailed }
+        return contentURL
     }
 
     func originalURL(for imageID: UUID) async throws -> URL {
@@ -108,7 +110,24 @@ struct VaultViewModelTests {
 
         #expect(viewModel.image?.id == archivedImage.id)
         #expect(viewModel.contentURL == previewURL)
-        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.loadErrorMessage == nil)
+    }
+
+    @Test func imageDetailSurfacesPreviewFailureSeparatelyFromDeleteFailure() async throws {
+        let archivedImage = image()
+        let repository = VaultViewModelRepository()
+        repository.images = [archivedImage]
+        repository.shouldFailThumbnail = true
+        let viewModel = ImageDetailViewModel(
+            imageID: archivedImage.id,
+            repository: repository
+        )
+
+        await viewModel.load()
+
+        #expect(viewModel.image?.id == archivedImage.id)
+        #expect(viewModel.loadErrorMessage != nil)
+        #expect(viewModel.deleteErrorMessage == nil)
     }
 
     @Test func imageDetailDeleteFailureKeepsItemAndReportsError() async throws {
@@ -126,7 +145,7 @@ struct VaultViewModelTests {
 
         #expect(!deleted)
         #expect(repository.images.contains { $0.id == archivedImage.id })
-        #expect(viewModel.errorMessage != nil)
+        #expect(viewModel.deleteErrorMessage != nil)
     }
 
     @Test func imageDetailDeleteSuccessCallsRepository() async throws {

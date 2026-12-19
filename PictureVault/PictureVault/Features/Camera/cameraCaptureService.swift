@@ -29,7 +29,8 @@ enum CameraCaptureError: LocalizedError {
     }
 }
 
-final class CameraCaptureService: NSObject {
+// Capture session state is confined to sessionQueue.
+nonisolated final class CameraCaptureService: NSObject, @unchecked Sendable {
 
     let session = AVCaptureSession()
 
@@ -143,7 +144,7 @@ final class CameraCaptureService: NSObject {
 
     func capturePhoto() async throws -> URL {
 
-        try await withCheckedThrowingContinuation {
+        return try await withCheckedThrowingContinuation {
             (continuation: CheckedContinuation<URL, Error>) in
 
             sessionQueue.async {
@@ -175,6 +176,24 @@ final class CameraCaptureService: NSObject {
             }
         }
     }
+
+    func removeTemporaryCapture(at url: URL) async throws {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .standardizedFileURL
+        let captureURL = url.standardizedFileURL
+        guard captureURL.isFileURL,
+              captureURL.deletingLastPathComponent() == temporaryDirectory else {
+            throw CameraCaptureError.temporaryFileFailed
+        }
+
+        try await Task.detached(priority: .utility) {
+            guard FileManager.default.fileExists(atPath: captureURL.path) else {
+                return
+            }
+            try FileManager.default.removeItem(at: captureURL)
+        }
+        .value
+    }
 }
 
 
@@ -186,6 +205,8 @@ extension CameraCaptureService: AVCapturePhotoCaptureDelegate {
         didFinishProcessingPhoto photo: AVCapturePhoto,
         error: Error?
     ) {
+        let imageData = photo.fileDataRepresentation()
+        let captureFailed = error != nil
 
         sessionQueue.async {
 
@@ -199,12 +220,12 @@ extension CameraCaptureService: AVCapturePhotoCaptureDelegate {
 
             self.captureContinuation = nil
 
-            if let error {
-                continuation.resume(throwing: error)
+            if captureFailed {
+                continuation.resume(throwing: CameraCaptureError.captureFailed)
                 return
             }
 
-            guard let imageData = photo.fileDataRepresentation(),
+            guard let imageData,
                   let image = UIImage(data: imageData),
                   image.cgImage != nil else {
 

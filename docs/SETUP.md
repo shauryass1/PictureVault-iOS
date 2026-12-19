@@ -86,7 +86,10 @@ Use the Photo tab to select accessible Photos through the system picker. The
 Camera capture option is unavailable on Simulator hardware; Photos import
 remains available as an alternative.
 
-The initial application is a development baseline. Features will be introduced incrementally.
+The current local-vault MVP supports Photos import, a repository-backed Gallery,
+Image Detail, local-only deletion, and camera capture. Review
+`docs/MILESTONE_2_QA.md` for automated and manual acceptance steps; camera
+capture must be verified on a physical iPhone.
 
 ## 7. Keep Your Local Repository Updated
 

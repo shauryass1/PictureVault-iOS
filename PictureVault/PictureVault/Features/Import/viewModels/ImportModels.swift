@@ -19,6 +19,19 @@ struct PhotoImportResult: Identifiable {
     let id: UUID
     let filename: String
     let status: PhotoImportStatus
+    let cleanupWarning: String?
+
+    init(
+        id: UUID,
+        filename: String,
+        status: PhotoImportStatus,
+        cleanupWarning: String? = nil
+    ) {
+        self.id = id
+        self.filename = filename
+        self.status = status
+        self.cleanupWarning = cleanupWarning
+    }
 }
 
 struct ImportSummary {

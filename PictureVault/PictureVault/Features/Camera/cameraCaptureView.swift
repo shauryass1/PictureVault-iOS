@@ -7,6 +7,7 @@ import CoreLocation
 struct CameraCaptureView: View {
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @StateObject private var permissionManager =
         CameraPermissionManager()
@@ -57,6 +58,12 @@ struct CameraCaptureView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await requestCameraAccess()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, permissionManager.isDenied else { return }
+            Task {
+                await requestCameraAccess()
+            }
         }
         .onDisappear {
             cameraService.stopSession()
@@ -241,22 +248,15 @@ struct CameraCaptureView: View {
 
         var temporaryURL: URL?
 
-        defer {
-
-            if let url = temporaryURL {
-                try? FileManager.default.removeItem(at: url)
-            }
-
-            isCapturing = false
-        }
+        defer { isCapturing = false }
 
         do {
 
 
 
             let capturedURL = try await cameraService.capturePhoto()
-
             temporaryURL = capturedURL
+            let capturedAt = Date()
 
 
 
@@ -287,7 +287,7 @@ struct CameraCaptureView: View {
                 sourceIdentifier: nil,
                 originalFilename: capturedURL.lastPathComponent,
                 sourceType: "camera",
-                capturedAt: Date(),
+                capturedAt: capturedAt,
                 location: photoLocation
             )
 
@@ -304,9 +304,23 @@ struct CameraCaptureView: View {
                 onImportCompleted()
             }
 
+            do {
+                try await cameraService.removeTemporaryCapture(at: capturedURL)
+                temporaryURL = nil
+            } catch {
+                alertMessage = "The photo is in PictureVault, but its temporary capture file could not be removed: \(error.localizedDescription)"
+                showCaptureError = true
+            }
         } catch {
-
-            alertMessage = error.localizedDescription
+            var message = error.localizedDescription
+            if let temporaryURL {
+                do {
+                    try await cameraService.removeTemporaryCapture(at: temporaryURL)
+                } catch {
+                    message += " The temporary capture file could not be removed: \(error.localizedDescription)"
+                }
+            }
+            alertMessage = message
             showCaptureError = true
         }
     }

@@ -76,7 +76,8 @@ final class ImportViewModel: ObservableObject {
         results[resultIndex] = PhotoImportResult(
             id: id,
             filename: retriedResult.filename,
-            status: retriedResult.status
+            status: retriedResult.status,
+            cleanupWarning: retriedResult.cleanupWarning
         )
         if case .failed = retriedResult.status {
             failedItems[id] = item
@@ -90,16 +91,8 @@ final class ImportViewModel: ObservableObject {
     private func importSinglePhoto(
         _ item: PhotosPickerItem
     ) async -> PhotoImportResult {
-
-        var loadedSource: PhotoImportSource?
-
-        defer {
-            loadedSource?.cleanup()
-        }
-
         do {
             let source = try await provider.loadPhoto(from: item)
-            loadedSource = source
 
             let request = PhotoImportRequest(
                 sourceURL: source.url,
@@ -110,28 +103,35 @@ final class ImportViewModel: ObservableObject {
                 location: nil
             )
 
-            let outcome = try await repository.importPhoto(request)
-
-            switch outcome {
-            case .imported:
-                return PhotoImportResult(
-                    id: UUID(),
-                    filename: source.originalFilename,
-                    status: .imported
-                )
-
-            case .alreadyPresent:
-                return PhotoImportResult(
-                    id: UUID(),
-                    filename: source.originalFilename,
-                    status: .alreadyPresent
-                )
+            let status: PhotoImportStatus
+            do {
+                switch try await repository.importPhoto(request) {
+                case .imported:
+                    status = .imported
+                case .alreadyPresent:
+                    status = .alreadyPresent
+                }
+            } catch {
+                status = .failed(error.localizedDescription)
             }
 
+            var cleanupWarning: String?
+            do {
+                try await source.cleanup()
+            } catch {
+                cleanupWarning = "Temporary import file cleanup failed: \(error.localizedDescription)"
+            }
+
+            return PhotoImportResult(
+                id: UUID(),
+                filename: source.originalFilename,
+                status: status,
+                cleanupWarning: cleanupWarning
+            )
         } catch {
             return PhotoImportResult(
                 id: UUID(),
-                filename: loadedSource?.originalFilename ?? "Selected photo",
+                filename: "Selected photo",
                 status: .failed(error.localizedDescription)
             )
         }
