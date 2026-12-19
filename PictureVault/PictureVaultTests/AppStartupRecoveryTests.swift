@@ -12,6 +12,20 @@ private final class StartupRecoveryRepository: ImageRepositoryProtocol {
     var recoveryFailures: [UUID: ImageRepositoryError] = [:]
     var recoveryError: Error?
     private(set) var recoveryCalls = 0
+    
+    func thumbnailURL(
+        for imageID: UUID
+    ) async throws -> URL? {
+
+        throw StartupRecoveryTestError.unexpectedCall
+    }
+
+    func originalURL(
+        for imageID: UUID
+    ) async throws -> URL {
+
+        throw StartupRecoveryTestError.unexpectedCall
+    }
 
     func importImage(_ request: ImageImportRequest) async throws -> ImageImportResult {
         throw StartupRecoveryTestError.unexpectedCall
