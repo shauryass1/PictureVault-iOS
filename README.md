@@ -6,9 +6,11 @@ PictureVault is a collaborative software project developed using Swift and Swift
 
 ## Project Status
 
-**Development stage:** Foundation and repository preparation
+**Development stage:** Local vault MVP integration
 
-The initial Xcode project and core architecture are established. Feature development will proceed incrementally, with a working application maintained throughout development.
+The Milestone 1 persistence and storage foundation is integrated. Milestone 2
+adds the Photos import, local Gallery, Image Detail, and camera capture flows;
+see the QA checklist for simulator and physical-device verification status.
 
 ## Planned Features
 
@@ -23,7 +25,8 @@ The initial Xcode project and core architecture are established. Feature develop
 - **Google Drive:** Explore cloud backup and integration.
 - **Additional Capabilities:** Background processing, notifications and location-related functionality.
 
-Features listed here are planned unless explicitly documented as implemented.
+Search, tags management, OCR, AI, and cloud features remain planned unless
+explicitly documented as implemented.
 
 ## First MVP
 
@@ -166,6 +169,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Project Overview](docs/PROJECT_OVERVIEW.md)
 - [Development Setup](docs/SETUP.md)
+- [Milestone 2 manual QA](docs/MILESTONE_2_QA.md)
+- [Core contracts](docs/CORE_CONTRACTS.md)
 - [Contribution Guidelines](CONTRIBUTING.md)
 
 ## Project Objective

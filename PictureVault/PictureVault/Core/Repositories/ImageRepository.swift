@@ -96,8 +96,8 @@ final class ImageRepository: ImageRepositoryProtocol {
             sourceIdentifier: sourceIdentifier,
             contentSHA256: contentHash
         )
-        image.latitude = metadata.latitude
-        image.longitude = metadata.longitude
+        image.latitude = request.latitude ?? metadata.latitude
+        image.longitude = request.longitude ?? metadata.longitude
         image.vaultState = .pendingImport
         modelContext.insert(image)
         try saveChanges()

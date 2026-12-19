@@ -14,6 +14,10 @@ The project uses Swift, SwiftUI and SwiftData. SwiftData requires iOS 17 or late
 
 All contributors should use the same Xcode version wherever possible to reduce compatibility issues.
 
+Camera capture requires a physical iPhone for end-to-end verification; the
+Photos import and local vault workflows can be exercised in the Simulator.
+Location is optional and is requested only when enabled for a new camera capture.
+
 ## 2. Repository
 
 GitHub repository:
@@ -77,6 +81,10 @@ A successful build should show:
 2. Press Command + R.
 3. Wait for the simulator to launch.
 4. Verify that PictureVault opens.
+
+Use the Photo tab to select accessible Photos through the system picker. The
+Camera capture option is unavailable on Simulator hardware; Photos import
+remains available as an alternative.
 
 The initial application is a development baseline. Features will be introduced incrementally.
 

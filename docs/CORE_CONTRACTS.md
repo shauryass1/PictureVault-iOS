@@ -87,6 +87,8 @@ storage failures wrapped as `ImageRepositoryError.storageFailed`.
 - `importImage(_:)` — import an `ImageImportRequest`; returns
   `.imported(image)` or `.alreadyPresent(image)`.
 - `fetchAll()` and `fetchImage(id:)` — return active archived images only.
+- `thumbnailURL(for:)` and `originalURL(for:)` — resolve active managed content
+  through the storage service; missing thumbnails return `nil`.
 - `updateNotes(imageID:notes:)` — update user-authored notes on an active image.
 - `deleteImage(id:)` — safely remove the managed files and metadata.
 - `thumbnailURL(for:)` — return the managed thumbnail URL for an
@@ -108,6 +110,8 @@ per image ID so one failure does not prevent attempts for other pending records.
 Imports deduplicate first by `(sourceType, sourceIdentifier)` when a non-empty
 source identifier is supplied, then by exact SHA-256 content. An active match
 returns `.alreadyPresent` without replacing its user or generated data.
+Import requests may supply capture date and camera-capture coordinates; absent
+coordinates are read from the imported file metadata when available.
 
 The repository reports invalid input as `invalidImportSource`, missing records
 as `imageNotFound`, storage failures as `storageFailed`, persistence failures as

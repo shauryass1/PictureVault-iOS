@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @Environment(AppDependencies.self) private var dependencies
     @State private var selectedTab: AppTab = .home
+    @State private var galleryRefreshTrigger = 0
 
     var body: some View {
         ZStack {
@@ -17,13 +19,23 @@ struct MainTabView: View {
                 Group {
                     switch selectedTab {
                     case .home:
-                        HomeView()
+                        HomeView(
+                            repository: dependencies.imageRepository,
+                            refreshTrigger: galleryRefreshTrigger,
+                            onImport: { selectedTab = .photo },
+                            onImageDeleted: { galleryRefreshTrigger += 1 }
+                        )
 
                     case .search:
                         SearchView()
 
                     case .photo:
-                        PhotoView()
+                        PhotoView(
+                            repository: ImageRepositoryVaultImporter(
+                                repository: dependencies.imageRepository
+                            ),
+                            onImportCompleted: { galleryRefreshTrigger += 1 }
+                        )
 
                     case .album:
                         AlbumView()
@@ -41,8 +53,4 @@ struct MainTabView: View {
             }
         }
     }
-}
-
-#Preview {
-    MainTabView()
 }
